@@ -1,0 +1,3 @@
+[submodule "submodules/open-logic"]
+	path = submodules/open-logic
+	url = git@github.com:open-logic/open-logic.git
