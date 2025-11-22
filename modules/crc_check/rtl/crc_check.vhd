@@ -56,7 +56,8 @@ architecture rtl of crc_check is
     constant C_BUFFER_DEPTH       : positive := 16;
     constant C_BUFFER_LEVEL_WIDTH : positive := log2ceil(C_BUFFER_DEPTH + 1);
 
-
+    -- TODO: better name
+    constant C_MIN_REMAINING_BEATS : positive := 3;
     ----------------------------------------------------------------------------
     -- Types
     ----------------------------------------------------------------------------
@@ -153,7 +154,7 @@ begin
         end if;
 
 
-        if (unsigned(out_buffer_level) > 3 or r.last_in_buffer = '1') then
+        if (unsigned(out_buffer_level) > C_MIN_REMAINING_BEATS or r.last_in_buffer = '1') then
             v.out_itf_en := '1';
         else
             v.out_itf_en := '0';
@@ -164,12 +165,12 @@ begin
 
             v.last_in_buffer := '0';
 
-            if (unsigned(out_buffer_level) > 3) then
+            -- TODO: test if this is actually useful?
+            if (unsigned(out_buffer_level) > C_MIN_REMAINING_BEATS) then
                 v.out_itf_en := '1';
             else
                 v.out_itf_en := '0';
             end if;
-
 
         end if;
 
