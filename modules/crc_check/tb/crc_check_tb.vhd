@@ -71,13 +71,14 @@ architecture tb of crc_check_tb is
         mst.last  <= last;
         mst.be    <= be;
         mst.valid <= '1';
-        wait until rising_edge(clk);
+        wait for 1 ps;
         if (slv.ready /= '1') then
             wait until slv.ready = '1' for timeout;
             assert (slv.ready = '1')
                 report "pushDataBeat(): Handshake Failed"
                 severity error;
         end if;
+        wait until rising_edge(clk);
         mst.valid <= '0';
     end procedure pushDataBeat;
 
@@ -136,6 +137,41 @@ begin
         ------------------------------------------------------------------------
         -- TEST
         ------------------------------------------------------------------------
+
+        pushDataBeat(i_clk, in_mst, in_slv, x"010001");
+        pushDataBeat(i_clk, in_mst, in_slv, x"010002");
+        pushDataBeat(i_clk, in_mst, in_slv, x"010003", last => '1');
+        tb_clk_period(i_clk, 10);
+
+        pushDataBeat(i_clk, in_mst, in_slv, x"020001");
+        tb_clk_period(i_clk, 10);
+        pushDataBeat(i_clk, in_mst, in_slv, x"020002");
+        pushDataBeat(i_clk, in_mst, in_slv, x"020003", last => '1');
+        tb_clk_period(i_clk, 10);
+
+        pushDataBeat(i_clk, in_mst, in_slv, x"030001");
+        pushDataBeat(i_clk, in_mst, in_slv, x"030002");
+        tb_clk_period(i_clk, 10);
+        pushDataBeat(i_clk, in_mst, in_slv, x"030003", last => '1');
+        tb_clk_period(i_clk, 10);
+
+
+
+        pushDataBeat(i_clk, in_mst, in_slv, x"110001");
+        pushDataBeat(i_clk, in_mst, in_slv, x"110002");
+        pushDataBeat(i_clk, in_mst, in_slv, x"110003", last => '1');
+        pushDataBeat(i_clk, in_mst, in_slv, x"220001");
+        tb_clk_period(i_clk, 10);
+        pushDataBeat(i_clk, in_mst, in_slv, x"220002");
+        pushDataBeat(i_clk, in_mst, in_slv, x"220003", last => '1');
+        pushDataBeat(i_clk, in_mst, in_slv, x"330001");
+        pushDataBeat(i_clk, in_mst, in_slv, x"330002");
+        tb_clk_period(i_clk, 10);
+        pushDataBeat(i_clk, in_mst, in_slv, x"330003", last => '1');
+        tb_clk_period(i_clk, 10);
+
+
+
         pushDataBeat(i_clk, in_mst, in_slv, x"A1A2A3");
         pushDataBeat(i_clk, in_mst, in_slv, x"A4A5A6");
         pushDataBeat(i_clk, in_mst, in_slv, x"A7A8A9");

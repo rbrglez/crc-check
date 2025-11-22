@@ -59,11 +59,10 @@ architecture rtl of crc_check is
     -- Types
     ----------------------------------------------------------------------------
     type reg_t is record
-        pl_ready : std_logic;
-
-        fsm_en : std_logic;
-
-        beat_cnt : natural;
+        in_itf_en      : std_logic;
+        out_itf_en     : std_logic;
+        last_in_buffer : std_logic;
+        last_beat_cnt  : natural;
     end record;
 
     ----------------------------------------------------------------------------
@@ -75,7 +74,8 @@ architecture rtl of crc_check is
     ----------------------------------------------------------------------------
     -- Instantiation signals
     ----------------------------------------------------------------------------
-
+    signal in_buffer_valid       : std_logic;
+    signal in_buffer_ready       : std_logic;
     signal in_buffer_concat_data : std_logic_vector(C_PL_CONCAT_WIDTH - 1 downto 0);
     signal in_buffer_level       : std_logic_vector(C_BUFFER_LEVEL_WIDTH - 1 downto 0);
 
@@ -86,11 +86,6 @@ architecture rtl of crc_check is
     signal out_buffer_data        : std_logic_vector(G_DATA_WIDTH - 1 downto 0);
     signal out_buffer_concat_data : std_logic_vector(C_PL_CONCAT_WIDTH - 1 downto 0);
     signal out_buffer_level       : std_logic_vector(C_BUFFER_LEVEL_WIDTH - 1 downto 0);
-
-    signal in_pl_valid : std_logic;
-    signal in_pl_ready : std_logic;
-
-    signal out_pl_concat_data : std_logic_vector(C_PL_CONCAT_WIDTH - 1 downto 0);
 
 begin
 
@@ -104,6 +99,10 @@ begin
     ----------------------------------------------------------------------------
     -- Instantiations
     ----------------------------------------------------------------------------
+    o_in_ready <= in_buffer_ready and r.in_itf_en;
+    in_buffer_valid <= i_in_valid and r.in_itf_en;
+
+
     in_buffer_concat_data <= i_in_last & i_in_be & i_in_data;
 
     u_buffer_fifo : entity olo.olo_base_fifo_sync
@@ -115,13 +114,13 @@ begin
             Clk => i_clk,
             Rst => i_rst,
 
-            In_Valid => i_in_valid,
-            In_Ready => o_in_ready,
+            In_Ready => in_buffer_ready,
+            In_Valid => in_buffer_valid,
             In_Data  => in_buffer_concat_data,
             In_Level => in_buffer_level,
 
-            Out_Valid => out_buffer_valid,
             Out_Ready => out_buffer_ready,
+            Out_Valid => out_buffer_valid,
             Out_Data  => out_buffer_concat_data,
             Out_Level => out_buffer_level
         );
@@ -132,32 +131,14 @@ begin
     out_buffer_be   <= out_buffer_concat_data(C_PL_CONCAT_WIDTH - 2 downto G_DATA_WIDTH);
     out_buffer_data <= out_buffer_concat_data(G_DATA_WIDTH - 1 downto 0);
 
-    in_pl_valid      <= out_buffer_valid and r.fsm_en;
-    out_buffer_ready <= in_pl_ready and r.fsm_en;
+    -- TODO: Do I even need this????
+    o_out_last <= out_buffer_last;
+    o_out_be   <= out_buffer_be;
+    o_out_data <= out_buffer_data;
 
-
-    u_pl_stage : entity olo.olo_base_pl_stage
-        generic map (
-            Width_g    => C_PL_CONCAT_WIDTH,
-            UseReady_g => true,
-            Stages_g   => 1
-        )
-        port map (
-            Clk => i_clk,
-            Rst => i_rst,
-
-            In_Valid => in_pl_valid,
-            In_Ready => in_pl_ready,
-            In_Data  => out_buffer_concat_data,
-
-            Out_Valid => o_out_valid,
-            Out_Ready => i_out_ready,
-            Out_Data  => out_pl_concat_data
-        );
-
-    o_out_last <= out_pl_concat_data(C_PL_CONCAT_WIDTH - 1);
-    o_out_be   <= out_pl_concat_data(C_PL_CONCAT_WIDTH - 2 downto G_DATA_WIDTH);
-    o_out_data <= out_pl_concat_data(G_DATA_WIDTH - 1 downto 0);
+    -- Disable/Enable output handshaking
+    o_out_valid      <= out_buffer_valid and r.out_itf_en;
+    out_buffer_ready <= i_out_ready and r.out_itf_en;
 
     ----------------------------------------------------------------------------
     -- Combinatorial process
@@ -171,25 +152,45 @@ begin
         ------------------------------------------------------------------------
         -- TMP
         ------------------------------------------------------------------------
-        --v.fsm_en := '1';
-        -- if (unsigned(in_buffer_level) > 3) then
-        --     v.fsm_en := '1';
-        -- else
-        --     v.fsm_en := '0';
-        -- end if;
-
         if (i_in_valid = '1' and o_in_ready = '1') then
             if (i_in_last = '1') then
-                v.beat_cnt := 0;
-            else
-                v.beat_cnt := r.beat_cnt + 1;
+                v.in_itf_en := '0';
+                v.last_in_buffer := '1';
             end if;
         end if;
 
-        if (r.beat_cnt = 0 or r.beat_cnt > 1) then
-            v.fsm_en := '1';
+
+        if (unsigned(out_buffer_level) > 3 or r.last_in_buffer = '1') then
+            v.out_itf_en := '1';
         else
-            v.fsm_en := '0';
+            v.out_itf_en := '0';
+        end if;
+
+        if (out_buffer_last = '1') then
+            -- TODO: Do I have to look at out buffer level?
+
+            v.last_in_buffer := '0';
+
+            if (unsigned(out_buffer_level) > 3) then
+                v.out_itf_en := '1';
+            else
+                v.out_itf_en := '0';
+            end if;
+
+
+        end if;
+
+        if (r.last_in_buffer = '1') then
+            if (o_out_valid = '1' and i_out_ready = '1') then
+                if (o_out_last = '1') then
+                    -- Enable input again after whole packet is processed
+                    v.in_itf_en := '1';
+                end if;
+                v.last_beat_cnt := r.last_beat_cnt + 1;
+            end if;
+
+        else
+            v.last_beat_cnt := 0;
         end if;
 
         -- Apply to record
@@ -205,11 +206,12 @@ begin
         if rising_edge(i_clk) then
             r <= r_next;
             if (i_rst = '1') then
-                r.pl_ready <= '0';
+                r.out_itf_en <= '0';
+                r.in_itf_en <= '1';
 
-                r.fsm_en <= '0';
+                r.last_in_buffer <= '0';
 
-                r.beat_cnt <= 0;
+                r.last_beat_cnt <= 0;
             end if;
         end if;
     end process;
