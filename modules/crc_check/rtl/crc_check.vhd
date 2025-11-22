@@ -62,7 +62,6 @@ architecture rtl of crc_check is
         in_itf_en      : std_logic;
         out_itf_en     : std_logic;
         last_in_buffer : std_logic;
-        last_beat_cnt  : natural;
     end record;
 
     ----------------------------------------------------------------------------
@@ -81,9 +80,6 @@ architecture rtl of crc_check is
 
     signal out_buffer_valid       : std_logic;
     signal out_buffer_ready       : std_logic;
-    signal out_buffer_last        : std_logic;
-    signal out_buffer_be          : std_logic_vector(G_DATA_WIDTH / 8 - 1 downto 0);
-    signal out_buffer_data        : std_logic_vector(G_DATA_WIDTH - 1 downto 0);
     signal out_buffer_concat_data : std_logic_vector(C_PL_CONCAT_WIDTH - 1 downto 0);
     signal out_buffer_level       : std_logic_vector(C_BUFFER_LEVEL_WIDTH - 1 downto 0);
 
@@ -99,7 +95,7 @@ begin
     ----------------------------------------------------------------------------
     -- Instantiations
     ----------------------------------------------------------------------------
-    o_in_ready <= in_buffer_ready and r.in_itf_en;
+    o_in_ready      <= in_buffer_ready and r.in_itf_en;
     in_buffer_valid <= i_in_valid and r.in_itf_en;
 
 
@@ -127,14 +123,9 @@ begin
 
     -- TODO: control out_buffer_ready, to be disabled until Out_Level isn't high
     -- enough! (meaning that delay is long enough)
-    out_buffer_last <= out_buffer_concat_data(C_PL_CONCAT_WIDTH - 1);
-    out_buffer_be   <= out_buffer_concat_data(C_PL_CONCAT_WIDTH - 2 downto G_DATA_WIDTH);
-    out_buffer_data <= out_buffer_concat_data(G_DATA_WIDTH - 1 downto 0);
-
-    -- TODO: Do I even need this????
-    o_out_last <= out_buffer_last;
-    o_out_be   <= out_buffer_be;
-    o_out_data <= out_buffer_data;
+    o_out_last <= out_buffer_concat_data(C_PL_CONCAT_WIDTH - 1);
+    o_out_be   <= out_buffer_concat_data(C_PL_CONCAT_WIDTH - 2 downto G_DATA_WIDTH);
+    o_out_data <= out_buffer_concat_data(G_DATA_WIDTH - 1 downto 0);
 
     -- Disable/Enable output handshaking
     o_out_valid      <= out_buffer_valid and r.out_itf_en;
@@ -154,7 +145,7 @@ begin
         ------------------------------------------------------------------------
         if (i_in_valid = '1' and o_in_ready = '1') then
             if (i_in_last = '1') then
-                v.in_itf_en := '0';
+                v.in_itf_en      := '0';
                 v.last_in_buffer := '1';
             end if;
         end if;
@@ -166,7 +157,7 @@ begin
             v.out_itf_en := '0';
         end if;
 
-        if (out_buffer_last = '1') then
+        if (o_out_last = '1') then
             -- TODO: Do I have to look at out buffer level?
 
             v.last_in_buffer := '0';
@@ -181,16 +172,12 @@ begin
         end if;
 
         if (r.last_in_buffer = '1') then
-            if (o_out_valid = '1' and i_out_ready = '1') then
+            if (out_buffer_valid = '1' and out_buffer_ready = '1') then
                 if (o_out_last = '1') then
                     -- Enable input again after whole packet is processed
                     v.in_itf_en := '1';
                 end if;
-                v.last_beat_cnt := r.last_beat_cnt + 1;
             end if;
-
-        else
-            v.last_beat_cnt := 0;
         end if;
 
         -- Apply to record
@@ -207,11 +194,10 @@ begin
             r <= r_next;
             if (i_rst = '1') then
                 r.out_itf_en <= '0';
-                r.in_itf_en <= '1';
+                r.in_itf_en  <= '1';
 
                 r.last_in_buffer <= '0';
 
-                r.last_beat_cnt <= 0;
             end if;
         end if;
     end process;
