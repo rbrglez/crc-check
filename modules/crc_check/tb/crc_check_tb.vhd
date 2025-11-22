@@ -21,7 +21,24 @@ end entity crc_check_tb;
 
 architecture tb of crc_check_tb is
 
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     constant C_CLK_PERIOD : time := 10 ns;
+
+    ----------------------------------------------------------------------------
+    -- Types
+    ----------------------------------------------------------------------------
+    type t_stream_master is record
+        valid : std_logic;
+        last  : std_logic;
+        be    : std_logic_vector(G_DATA_WIDTH / 8 - 1 downto 0);
+        data  : std_logic_vector(G_DATA_WIDTH - 1 downto 0);
+    end record;
+
+    type t_stream_slave is record
+        ready : std_logic;
+    end record;
 
     ----------------------------------------------------------------------------
     -- DUT
@@ -29,17 +46,40 @@ architecture tb of crc_check_tb is
     signal i_clk : std_logic;
     signal i_rst : std_logic;
 
-    signal o_in_ready : std_logic;
-    signal i_in_valid : std_logic := '1';
-    signal i_in_last  : std_logic := '0';
-    signal i_in_be    : std_logic_vector(G_DATA_WIDTH / 8 - 1 downto 0);
-    signal i_in_data  : std_logic_vector(G_DATA_WIDTH - 1 downto 0);
+    signal in_mst : t_stream_master;
+    signal in_slv : t_stream_slave;
 
-    signal i_out_ready : std_logic := '1';
-    signal o_out_valid : std_logic;
-    signal o_out_last  : std_logic;
-    signal o_out_be    : std_logic_vector(G_DATA_WIDTH / 8 - 1 downto 0);
-    signal o_out_data  : std_logic_vector(G_DATA_WIDTH - 1 downto 0);
+    signal out_mst : t_stream_master;
+    signal out_slv : t_stream_slave;
+
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
+    procedure pushDataBeat (
+            signal clk : in  std_logic;
+            signal mst : out t_stream_master;
+            signal slv : in  t_stream_slave;
+
+            data : in std_logic_vector(G_DATA_WIDTH - 1 downto 0);
+            last : in std_logic                                       := '0';
+            be   : in std_logic_vector(G_DATA_WIDTH / 8 - 1 downto 0) := (others => '1');
+
+            constant timeout : time := 1 us
+        ) is
+    begin
+        mst.data  <= data;
+        mst.last  <= last;
+        mst.be    <= be;
+        mst.valid <= '1';
+        wait until rising_edge(clk);
+        if (slv.ready /= '1') then
+            wait until slv.ready = '1' for timeout;
+            assert (slv.ready = '1')
+                report "pushDataBeat(): Handshake Failed"
+                severity error;
+        end if;
+        mst.valid <= '0';
+    end procedure pushDataBeat;
 
 begin
 
@@ -54,17 +94,17 @@ begin
             i_clk => i_clk,
             i_rst => i_rst,
 
-            o_in_ready => o_in_ready,
-            i_in_valid => i_in_valid,
-            i_in_last  => i_in_last,
-            i_in_be    => i_in_be,
-            i_in_data  => i_in_data,
+            o_in_ready => in_slv.ready,
+            i_in_valid => in_mst.valid,
+            i_in_last  => in_mst.last,
+            i_in_be    => in_mst.be,
+            i_in_data  => in_mst.data,
 
-            i_out_ready => i_out_ready,
-            o_out_valid => o_out_valid,
-            o_out_last  => o_out_last,
-            o_out_be    => o_out_be,
-            o_out_data  => o_out_data
+            i_out_ready => out_slv.ready,
+            o_out_valid => out_mst.valid,
+            o_out_last  => out_mst.last,
+            o_out_be    => out_mst.be,
+            o_out_data  => out_mst.data
         );
 
     ----------------------------------------------------------------------------
@@ -84,6 +124,8 @@ begin
         ------------------------------------------------------------------------
         i_rst <= '0';
 
+        out_slv.ready <= '1';
+
         ------------------------------------------------------------------------
         -- Reset
         ------------------------------------------------------------------------
@@ -92,11 +134,49 @@ begin
         i_rst <= '0';
 
         ------------------------------------------------------------------------
-        -- NEW TEST
+        -- TEST
         ------------------------------------------------------------------------
+        pushDataBeat(i_clk, in_mst, in_slv, x"A1A2A3");
+        pushDataBeat(i_clk, in_mst, in_slv, x"A4A5A6");
+        pushDataBeat(i_clk, in_mst, in_slv, x"A7A8A9");
+        pushDataBeat(i_clk, in_mst, in_slv, x"B1B2B3");
+        pushDataBeat(i_clk, in_mst, in_slv, x"B4B5B6");
+        pushDataBeat(i_clk, in_mst, in_slv, x"B7B8B9", last => '1');
+        tb_clk_period(i_clk, 10);
 
+        pushDataBeat(i_clk, in_mst, in_slv, x"C1C2C3");
+        pushDataBeat(i_clk, in_mst, in_slv, x"C4C5C6");
+        pushDataBeat(i_clk, in_mst, in_slv, x"C7C8C9");
+        pushDataBeat(i_clk, in_mst, in_slv, x"D1D2D3");
+        pushDataBeat(i_clk, in_mst, in_slv, x"D4D5D6");
+        pushDataBeat(i_clk, in_mst, in_slv, x"D7D8D9", last => '1');
+        tb_clk_period(i_clk, 10);
 
-        tb_clk_period(i_clk, 100);
+        pushDataBeat(i_clk, in_mst, in_slv, x"221100");
+        pushDataBeat(i_clk, in_mst, in_slv, x"554433");
+        pushDataBeat(i_clk, in_mst, in_slv, x"887766");
+        pushDataBeat(i_clk, in_mst, in_slv, x"BBAA99");
+        pushDataBeat(i_clk, in_mst, in_slv, x"EEDDCC");
+        pushDataBeat(i_clk, in_mst, in_slv, x"0000FF", last => '1', be => "001");
+        tb_clk_period(i_clk, 10);
+
+        pushDataBeat(i_clk, in_mst, in_slv, x"FFEEDD");
+        pushDataBeat(i_clk, in_mst, in_slv, x"CCBBAA");
+        pushDataBeat(i_clk, in_mst, in_slv, x"998877");
+        pushDataBeat(i_clk, in_mst, in_slv, x"665544");
+        pushDataBeat(i_clk, in_mst, in_slv, x"332211");
+        pushDataBeat(i_clk, in_mst, in_slv, x"000000", last => '1', be => "001");
+        tb_clk_period(i_clk, 10);
+
+        pushDataBeat(i_clk, in_mst, in_slv, x"123456");
+        pushDataBeat(i_clk, in_mst, in_slv, x"789ABC");
+        pushDataBeat(i_clk, in_mst, in_slv, x"123DEF");
+        pushDataBeat(i_clk, in_mst, in_slv, x"456789");
+        pushDataBeat(i_clk, in_mst, in_slv, x"ABCDEF");
+        pushDataBeat(i_clk, in_mst, in_slv, x"123456");
+        pushDataBeat(i_clk, in_mst, in_slv, x"789ABC");
+        pushDataBeat(i_clk, in_mst, in_slv, x"000DEF", last => '1', be => "011");
+        tb_clk_period(i_clk, 20);
 
         ------------------------------------------------------------------------
         -- FINISH

@@ -101,8 +101,6 @@ begin
     ----------------------------------------------------------------------------
     in_buffer_concat_data <= i_in_last & i_in_be & i_in_data;
 
-
-
     u_buffer_fifo : entity olo.olo_base_fifo_sync
         generic map (
             Width_g => C_PL_CONCAT_WIDTH,
