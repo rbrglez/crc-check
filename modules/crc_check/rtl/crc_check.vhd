@@ -50,11 +50,13 @@ architecture rtl of crc_check is
     -- Constants
     ----------------------------------------------------------------------------
     -- Last + Be + Data
-    constant C_PL_CONCAT_WIDTH : positive := 1 + G_DATA_WIDTH / 8 + G_DATA_WIDTH;
+    constant C_BUFFER_CONCAT_WIDTH : positive := 1 + G_DATA_WIDTH / 8 + G_DATA_WIDTH;
 
     -- TODO: calculate the true number!
     constant C_BUFFER_DEPTH       : positive := 16;
     constant C_BUFFER_LEVEL_WIDTH : positive := log2ceil(C_BUFFER_DEPTH + 1);
+
+
     ----------------------------------------------------------------------------
     -- Types
     ----------------------------------------------------------------------------
@@ -73,15 +75,15 @@ architecture rtl of crc_check is
     ----------------------------------------------------------------------------
     -- Instantiation signals
     ----------------------------------------------------------------------------
-    signal in_buffer_valid       : std_logic;
-    signal in_buffer_ready       : std_logic;
-    signal in_buffer_concat_data : std_logic_vector(C_PL_CONCAT_WIDTH - 1 downto 0);
-    signal in_buffer_level       : std_logic_vector(C_BUFFER_LEVEL_WIDTH - 1 downto 0);
+    signal in_buffer_valid  : std_logic;
+    signal in_buffer_ready  : std_logic;
+    signal in_buffer_concat : std_logic_vector(C_BUFFER_CONCAT_WIDTH - 1 downto 0);
+    signal in_buffer_level  : std_logic_vector(C_BUFFER_LEVEL_WIDTH - 1 downto 0);
 
-    signal out_buffer_valid       : std_logic;
-    signal out_buffer_ready       : std_logic;
-    signal out_buffer_concat_data : std_logic_vector(C_PL_CONCAT_WIDTH - 1 downto 0);
-    signal out_buffer_level       : std_logic_vector(C_BUFFER_LEVEL_WIDTH - 1 downto 0);
+    signal out_buffer_valid  : std_logic;
+    signal out_buffer_ready  : std_logic;
+    signal out_buffer_concat : std_logic_vector(C_BUFFER_CONCAT_WIDTH - 1 downto 0);
+    signal out_buffer_level  : std_logic_vector(C_BUFFER_LEVEL_WIDTH - 1 downto 0);
 
 begin
 
@@ -99,11 +101,11 @@ begin
     in_buffer_valid <= i_in_valid and r.in_itf_en;
 
 
-    in_buffer_concat_data <= i_in_last & i_in_be & i_in_data;
+    in_buffer_concat <= i_in_last & i_in_be & i_in_data;
 
     u_buffer_fifo : entity olo.olo_base_fifo_sync
         generic map (
-            Width_g => C_PL_CONCAT_WIDTH,
+            Width_g => C_BUFFER_CONCAT_WIDTH,
             Depth_g => C_BUFFER_DEPTH
         )
         port map (
@@ -112,20 +114,20 @@ begin
 
             In_Ready => in_buffer_ready,
             In_Valid => in_buffer_valid,
-            In_Data  => in_buffer_concat_data,
+            In_Data  => in_buffer_concat,
             In_Level => in_buffer_level,
 
             Out_Ready => out_buffer_ready,
             Out_Valid => out_buffer_valid,
-            Out_Data  => out_buffer_concat_data,
+            Out_Data  => out_buffer_concat,
             Out_Level => out_buffer_level
         );
 
     -- TODO: control out_buffer_ready, to be disabled until Out_Level isn't high
     -- enough! (meaning that delay is long enough)
-    o_out_last <= out_buffer_concat_data(C_PL_CONCAT_WIDTH - 1);
-    o_out_be   <= out_buffer_concat_data(C_PL_CONCAT_WIDTH - 2 downto G_DATA_WIDTH);
-    o_out_data <= out_buffer_concat_data(G_DATA_WIDTH - 1 downto 0);
+    o_out_last <= out_buffer_concat(C_BUFFER_CONCAT_WIDTH - 1);
+    o_out_be   <= out_buffer_concat(C_BUFFER_CONCAT_WIDTH - 2 downto G_DATA_WIDTH);
+    o_out_data <= out_buffer_concat(G_DATA_WIDTH - 1 downto 0);
 
     -- Disable/Enable output handshaking
     o_out_valid      <= out_buffer_valid and r.out_itf_en;
