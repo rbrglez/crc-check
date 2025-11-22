@@ -60,6 +60,10 @@ architecture rtl of crc_check is
     ----------------------------------------------------------------------------
     type reg_t is record
         pl_ready : std_logic;
+
+        fsm_en : std_logic;
+
+        beat_cnt : natural;
     end record;
 
     ----------------------------------------------------------------------------
@@ -71,12 +75,9 @@ architecture rtl of crc_check is
     ----------------------------------------------------------------------------
     -- Instantiation signals
     ----------------------------------------------------------------------------
+
     signal in_buffer_concat_data : std_logic_vector(C_PL_CONCAT_WIDTH - 1 downto 0);
-
-    signal out_pl_concat_data : std_logic_vector(C_PL_CONCAT_WIDTH - 1 downto 0);
-
-
-    signal in_buffer_level : std_logic_vector(C_BUFFER_LEVEL_WIDTH - 1 downto 0);
+    signal in_buffer_level       : std_logic_vector(C_BUFFER_LEVEL_WIDTH - 1 downto 0);
 
     signal out_buffer_valid       : std_logic;
     signal out_buffer_ready       : std_logic;
@@ -84,8 +85,12 @@ architecture rtl of crc_check is
     signal out_buffer_be          : std_logic_vector(G_DATA_WIDTH / 8 - 1 downto 0);
     signal out_buffer_data        : std_logic_vector(G_DATA_WIDTH - 1 downto 0);
     signal out_buffer_concat_data : std_logic_vector(C_PL_CONCAT_WIDTH - 1 downto 0);
+    signal out_buffer_level       : std_logic_vector(C_BUFFER_LEVEL_WIDTH - 1 downto 0);
 
-    signal out_buffer_level : std_logic_vector(C_BUFFER_LEVEL_WIDTH - 1 downto 0);
+    signal in_pl_valid : std_logic;
+    signal in_pl_ready : std_logic;
+
+    signal out_pl_concat_data : std_logic_vector(C_PL_CONCAT_WIDTH - 1 downto 0);
 
 begin
 
@@ -127,6 +132,10 @@ begin
     out_buffer_be   <= out_buffer_concat_data(C_PL_CONCAT_WIDTH - 2 downto G_DATA_WIDTH);
     out_buffer_data <= out_buffer_concat_data(G_DATA_WIDTH - 1 downto 0);
 
+    in_pl_valid      <= out_buffer_valid and r.fsm_en;
+    out_buffer_ready <= in_pl_ready and r.fsm_en;
+
+
     u_pl_stage : entity olo.olo_base_pl_stage
         generic map (
             Width_g    => C_PL_CONCAT_WIDTH,
@@ -137,8 +146,8 @@ begin
             Clk => i_clk,
             Rst => i_rst,
 
-            In_Valid => out_buffer_valid,
-            In_Ready => out_buffer_ready,
+            In_Valid => in_pl_valid,
+            In_Ready => in_pl_ready,
             In_Data  => out_buffer_concat_data,
 
             Out_Valid => o_out_valid,
@@ -159,6 +168,30 @@ begin
         -- Hold variables stable
         v := r;
 
+        ------------------------------------------------------------------------
+        -- TMP
+        ------------------------------------------------------------------------
+        --v.fsm_en := '1';
+        -- if (unsigned(in_buffer_level) > 3) then
+        --     v.fsm_en := '1';
+        -- else
+        --     v.fsm_en := '0';
+        -- end if;
+
+        if (i_in_valid = '1' and o_in_ready = '1') then
+            if (i_in_last = '1') then
+                v.beat_cnt := 0;
+            else
+                v.beat_cnt := r.beat_cnt + 1;
+            end if;
+        end if;
+
+        if (r.beat_cnt = 0 or r.beat_cnt > 1) then
+            v.fsm_en := '1';
+        else
+            v.fsm_en := '0';
+        end if;
+
         -- Apply to record
         r_next <= v;
 
@@ -173,6 +206,10 @@ begin
             r <= r_next;
             if (i_rst = '1') then
                 r.pl_ready <= '0';
+
+                r.fsm_en <= '0';
+
+                r.beat_cnt <= 0;
             end if;
         end if;
     end process;
