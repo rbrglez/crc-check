@@ -29,17 +29,17 @@ architecture tb of crc_check_tb is
     signal i_clk : std_logic;
     signal i_rst : std_logic;
 
-    signal o_in_stream_ready : std_logic;
-    signal i_in_stream_valid : std_logic := '1';
-    signal i_in_stream_last  : std_logic := '0';
-    signal i_in_stream_be    : std_logic_vector(G_DATA_WIDTH / 8 - 1 downto 0);
-    signal i_in_stream_data  : std_logic_vector(G_DATA_WIDTH - 1 downto 0);
+    signal o_in_ready : std_logic;
+    signal i_in_valid : std_logic := '1';
+    signal i_in_last  : std_logic := '0';
+    signal i_in_be    : std_logic_vector(G_DATA_WIDTH / 8 - 1 downto 0);
+    signal i_in_data  : std_logic_vector(G_DATA_WIDTH - 1 downto 0);
 
-    signal i_out_stream_ready : std_logic := '1';
-    signal o_out_stream_valid : std_logic;
-    signal o_out_stream_last  : std_logic;
-    signal o_out_stream_be    : std_logic_vector(G_DATA_WIDTH / 8 - 1 downto 0);
-    signal o_out_stream_data  : std_logic_vector(G_DATA_WIDTH - 1 downto 0);
+    signal i_out_ready : std_logic := '1';
+    signal o_out_valid : std_logic;
+    signal o_out_last  : std_logic;
+    signal o_out_be    : std_logic_vector(G_DATA_WIDTH / 8 - 1 downto 0);
+    signal o_out_data  : std_logic_vector(G_DATA_WIDTH - 1 downto 0);
 
 begin
 
@@ -54,17 +54,17 @@ begin
             i_clk => i_clk,
             i_rst => i_rst,
 
-            o_in_stream_ready => o_in_stream_ready,
-            i_in_stream_valid => i_in_stream_valid,
-            i_in_stream_last  => i_in_stream_last,
-            i_in_stream_be    => i_in_stream_be,
-            i_in_stream_data  => i_in_stream_data,
+            o_in_ready => o_in_ready,
+            i_in_valid => i_in_valid,
+            i_in_last  => i_in_last,
+            i_in_be    => i_in_be,
+            i_in_data  => i_in_data,
 
-            i_out_stream_ready => i_out_stream_ready,
-            o_out_stream_valid => o_out_stream_valid,
-            o_out_stream_last  => o_out_stream_last,
-            o_out_stream_be    => o_out_stream_be,
-            o_out_stream_data  => o_out_stream_data
+            i_out_ready => i_out_ready,
+            o_out_valid => o_out_valid,
+            o_out_last  => o_out_last,
+            o_out_be    => o_out_be,
+            o_out_data  => o_out_data
         );
 
     ----------------------------------------------------------------------------
