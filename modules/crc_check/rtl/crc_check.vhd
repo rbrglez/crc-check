@@ -62,9 +62,8 @@ architecture rtl of crc_check is
     -- Types
     ----------------------------------------------------------------------------
     type reg_t is record
-        in_itf_en      : std_logic;
-        out_itf_en     : std_logic;
-        last_in_buffer : std_logic;
+        in_itf_en  : std_logic;
+        out_itf_en : std_logic;
     end record;
 
     ----------------------------------------------------------------------------
@@ -138,49 +137,33 @@ begin
     -- Combinatorial process
     ----------------------------------------------------------------------------
     p_comb : process(all)
-        variable v : reg_t;
+        variable v                 : reg_t;
+        variable InLastDataBeat_v  : std_logic;
+        variable OutLastDataBeat_v : std_logic;
     begin
         -- Hold variables stable
         v := r;
 
+        InLastDataBeat_v  := i_in_valid and o_in_ready and i_in_last;
+        OutLastDataBeat_v := o_out_valid and i_out_ready and o_out_last;
+
         ------------------------------------------------------------------------
-        -- TMP
+        -- Input Interface
         ------------------------------------------------------------------------
-        if (i_in_valid = '1' and o_in_ready = '1') then
-            if (i_in_last = '1') then
-                v.in_itf_en      := '0';
-                v.last_in_buffer := '1';
-            end if;
+        if (InLastDataBeat_v = '1') then
+            v.in_itf_en := '0';
+        elsif (OutLastDataBeat_v = '1') then
+            -- Enable input interface again, when whole packet has come from fifo buffer
+            v.in_itf_en := '1';
         end if;
 
-
-        if (unsigned(out_buffer_level) > C_MIN_REMAINING_BEATS or r.last_in_buffer = '1') then
+        ------------------------------------------------------------------------
+        -- Output Interface
+        ------------------------------------------------------------------------
+        if (unsigned(out_buffer_level) > C_MIN_REMAINING_BEATS or r.in_itf_en = '0') then
             v.out_itf_en := '1';
         else
             v.out_itf_en := '0';
-        end if;
-
-        if (o_out_last = '1') then
-            -- TODO: Do I have to look at out buffer level?
-
-            v.last_in_buffer := '0';
-
-            -- TODO: test if this is actually useful?
-            if (unsigned(out_buffer_level) > C_MIN_REMAINING_BEATS) then
-                v.out_itf_en := '1';
-            else
-                v.out_itf_en := '0';
-            end if;
-
-        end if;
-
-        if (r.last_in_buffer = '1') then
-            if (out_buffer_valid = '1' and out_buffer_ready = '1') then
-                if (o_out_last = '1') then
-                    -- Enable input again after whole packet is processed
-                    v.in_itf_en := '1';
-                end if;
-            end if;
         end if;
 
         -- Apply to record
@@ -198,9 +181,6 @@ begin
             if (i_rst = '1') then
                 r.out_itf_en <= '0';
                 r.in_itf_en  <= '1';
-
-                r.last_in_buffer <= '0';
-
             end if;
         end if;
     end process;
