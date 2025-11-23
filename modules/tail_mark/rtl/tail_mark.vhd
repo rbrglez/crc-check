@@ -1,5 +1,5 @@
 --------------------------------------------------------------------------------
--- crc_check
+-- tail_mark
 --------------------------------------------------------------------------------
 
 --------------------------------------------------------------------------------
@@ -16,9 +16,10 @@ use olo.olo_base_pkg_string.all;
 --------------------------------------------------------------------------------
 -- Entity
 --------------------------------------------------------------------------------
-entity crc_check is
+entity tail_mark is
     generic (
-        G_DATA_WIDTH : positive
+        G_DATA_WIDTH      : positive;
+        G_TAIL_MARK_BEATS : positive -- number of last data beats to mark
     );
     port (
         i_clk : in std_logic;
@@ -34,6 +35,12 @@ entity crc_check is
         i_in_data  : in  std_logic_vector(G_DATA_WIDTH - 1 downto 0);
 
         ------------------------------------------------------------------------
+        -- Out Tail Mark
+        ------------------------------------------------------------------------
+        o_tail_mark_valid : out std_logic;
+        o_tail_mark_level : out std_logic_vector(log2ceil(G_TAIL_MARK_BEATS + 5 + 1) - 1 downto 0);
+
+        ------------------------------------------------------------------------
         -- Out Interface
         ------------------------------------------------------------------------
         i_out_ready : in  std_logic := '1';
@@ -42,9 +49,9 @@ entity crc_check is
         o_out_be    : out std_logic_vector(G_DATA_WIDTH / 8 - 1 downto 0);
         o_out_data  : out std_logic_vector(G_DATA_WIDTH - 1 downto 0)
     );
-end entity crc_check;
+end entity tail_mark;
 
-architecture rtl of crc_check is
+architecture rtl of tail_mark is
 
     ----------------------------------------------------------------------------
     -- Constants
@@ -53,17 +60,27 @@ architecture rtl of crc_check is
     constant C_BUFFER_CONCAT_WIDTH : positive := 1 + G_DATA_WIDTH / 8 + G_DATA_WIDTH;
 
     -- TODO: calculate the true number!
-    constant C_BUFFER_DEPTH       : positive := 16;
+    -- TODO: I have added 5, after experimenting with the testbench. Calculate this value!
+    constant C_BUFFER_DEPTH       : positive := G_TAIL_MARK_BEATS + 5;
     constant C_BUFFER_LEVEL_WIDTH : positive := log2ceil(C_BUFFER_DEPTH + 1);
 
-    -- TODO: better name
-    constant C_MIN_REMAINING_BEATS : positive := 3;
     ----------------------------------------------------------------------------
     -- Types
     ----------------------------------------------------------------------------
+    type state_t is (
+            Idle_s,
+            Tail_s
+        );
+
     type reg_t is record
-        in_itf_en  : std_logic;
-        out_itf_en : std_logic;
+        in_itf_en       : std_logic;
+        in_itf_en_delay : std_logic;
+        out_itf_en      : std_logic;
+        --
+        tail_mark_valid : std_logic;
+        tail_mark_count : unsigned(log2ceil(G_TAIL_MARK_BEATS + 1) - 1 downto 0);
+        --
+        state : state_t;
     end record;
 
     ----------------------------------------------------------------------------
@@ -85,6 +102,8 @@ architecture rtl of crc_check is
     signal out_buffer_concat : std_logic_vector(C_BUFFER_CONCAT_WIDTH - 1 downto 0);
     signal out_buffer_level  : std_logic_vector(C_BUFFER_LEVEL_WIDTH - 1 downto 0);
 
+
+    signal tmv : std_logic;
 begin
 
     ----------------------------------------------------------------------------
@@ -123,8 +142,6 @@ begin
             Out_Level => out_buffer_level
         );
 
-    -- TODO: control out_buffer_ready, to be disabled until Out_Level isn't high
-    -- enough! (meaning that delay is long enough)
     o_out_last <= out_buffer_concat(C_BUFFER_CONCAT_WIDTH - 1);
     o_out_be   <= out_buffer_concat(C_BUFFER_CONCAT_WIDTH - 2 downto G_DATA_WIDTH);
     o_out_data <= out_buffer_concat(G_DATA_WIDTH - 1 downto 0);
@@ -147,10 +164,13 @@ begin
         InLastDataBeat_v  := i_in_valid and o_in_ready and i_in_last;
         OutLastDataBeat_v := o_out_valid and i_out_ready and o_out_last;
 
+        v.in_itf_en_delay := r.in_itf_en;
+
         ------------------------------------------------------------------------
         -- Input Interface
         ------------------------------------------------------------------------
         if (InLastDataBeat_v = '1') then
+            -- Input interface is disabled, when last data beat is in the buffer
             v.in_itf_en := '0';
         elsif (OutLastDataBeat_v = '1') then
             -- Enable input interface again, when whole packet has come from fifo buffer
@@ -160,16 +180,45 @@ begin
         ------------------------------------------------------------------------
         -- Output Interface
         ------------------------------------------------------------------------
-        if (unsigned(out_buffer_level) > C_MIN_REMAINING_BEATS or r.in_itf_en = '0') then
+        if (unsigned(out_buffer_level) > G_TAIL_MARK_BEATS or r.in_itf_en = '0') then
+            -- Enable output interface, when buffer is big enouth OR
+            -- if last data beat is in the buffer (I know this if input interface is disabled)
             v.out_itf_en := '1';
         else
             v.out_itf_en := '0';
         end if;
 
+        ------------------------------------------------------------------------
+        -- Tail Mark
+        ------------------------------------------------------------------------
+        case (r.state) is
+            --------------------------------------------------------------------
+            when Idle_s =>
+                if r.in_itf_en = '0' then
+                    v.tail_mark_valid := '1';
+                    v.state           := Tail_s;
+                end if;
+            --------------------------------------------------------------------
+            when Tail_s =>
+                v.tail_mark_valid := '1';
+
+                if (v.in_itf_en = '1') then
+                    v.tail_mark_valid := '0';
+                    v.state           := Idle_s;
+                end if;
+
+            --------------------------------------------------------------------
+            when others =>
+                null;
+        end case;
+
         -- Apply to record
         r_next <= v;
 
     end process;
+
+    o_tail_mark_level <= out_buffer_level(o_tail_mark_level'range);
+    o_tail_mark_valid <= r.tail_mark_valid;
 
     ----------------------------------------------------------------------------
     -- Sequential process
@@ -181,6 +230,10 @@ begin
             if (i_rst = '1') then
                 r.out_itf_en <= '0';
                 r.in_itf_en  <= '1';
+                --
+                r.tail_mark_valid <= '0';
+                --
+                r.state <= Idle_s;
             end if;
         end if;
     end process;

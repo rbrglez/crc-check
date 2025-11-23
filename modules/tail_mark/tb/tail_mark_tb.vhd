@@ -13,13 +13,14 @@ library olo;
 use olo.olo_base_pkg_logic.all;
 use olo.olo_base_pkg_math.all;
 
-entity crc_check_tb is
+entity tail_mark_tb is
     generic(
-        G_DATA_WIDTH : positive := 8 * 3
+        G_DATA_WIDTH      : positive := 8 * 3;
+        G_TAIL_MARK_BEATS : positive := 3
     );
-end entity crc_check_tb;
+end entity tail_mark_tb;
 
-architecture tb of crc_check_tb is
+architecture tb of tail_mark_tb is
 
     ----------------------------------------------------------------------------
     -- Constants
@@ -87,9 +88,10 @@ begin
     ----------------------------------------------------------------------------
     -- DUT
     ----------------------------------------------------------------------------
-    dut : entity work.crc_check
+    dut : entity work.tail_mark
         generic map (
-            G_DATA_WIDTH => G_DATA_WIDTH
+            G_DATA_WIDTH      => G_DATA_WIDTH,
+            G_TAIL_MARK_BEATS => G_TAIL_MARK_BEATS
         )
         port map (
             i_clk => i_clk,

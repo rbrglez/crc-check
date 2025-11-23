@@ -3,8 +3,8 @@ CAPI=2:
 ################################################################################
 # Header
 ################################################################################
-name: "rbrglez:crc-check:crc-check:0.1.0"
-description: "Segment Stream from big packets to smaller packets"
+name: "rbrglez:crc-check:tail-mark:0.1.0"
+description: "Tail Mark"
 
 ################################################################################
 # Filesets
@@ -14,14 +14,14 @@ filesets:
     depend:
       - "^open-logic:open-logic-dev:base:4.0.0"
     files:
-      - "rtl/crc_check.vhd"
+      - "rtl/tail_mark.vhd"
     file_type: "vhdlSource-2008"
 
   tb_files:
     depend:
       - "^xbc:utils:testbench_utils:0.2.0"
     files:
-      - "tb/crc_check_tb.vhd"
+      - "tb/tail_mark_tb.vhd"
     file_type: "vhdlSource-2008"
 
 ################################################################################
@@ -37,7 +37,7 @@ targets:
     filesets_append:
       - "tb_files"
     default_tool: "vivado"
-    toplevel: "crc_check"
+    toplevel: "tail_mark"
     tools:
       vivado:
         synth: "none"
